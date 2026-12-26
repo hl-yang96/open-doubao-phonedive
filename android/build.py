@@ -21,10 +21,13 @@ def build():
                         '-keyalg','RSA','-keysize','3072','-validity','3650','-dname','CN=PhoneDive local development'],check=True)
         key.chmod(0o600)
     gradle=os.environ.get('PHONEDIVE_GRADLE',str(ROOT/'gradlew'))
-    tasks=['assembleDebug']+(['assembleDebugAndroidTest'] if '--tests' in sys.argv else [])
+    variant = "release" if "--release" in sys.argv else "debug"
+    if variant == "release" and "--tests" in sys.argv:
+        raise SystemExit("Run --tests and --release separately")
+    tasks=['assemble'+variant.title()]+(['assembleDebugAndroidTest'] if '--tests' in sys.argv else [])
     subprocess.run([gradle,'-p',str(ROOT),'--no-daemon',*tasks],check=True)
     out=ROOT/'build';out.mkdir(exist_ok=True)
-    shutil.copy2(out/'outputs/apk/debug/PhoneDiveAndroid-debug.apk',out/'PhoneDive.apk')
+    shutil.copy2(out/f'outputs/apk/{variant}/PhoneDiveAndroid-{variant}.apk',out/'PhoneDive.apk')
     if '--tests' in sys.argv:
         shutil.copy2(out/'outputs/apk/androidTest/debug/PhoneDiveAndroid-debug-androidTest.apk',out/'PhoneDive-tests.apk')
     print(out/'PhoneDive.apk')

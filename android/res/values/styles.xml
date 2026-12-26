@@ -9,7 +9,7 @@
         <item name="android:navigationBarColor">@color/paper</item>
         <item name="android:windowBackground">@color/paper</item>
         <item name="android:windowSplashScreenBackground">@color/paper</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_mark</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/doujie_mark</item>
         <item name="android:forceDarkAllowed">false</item>
         <item name="android:soundEffectsEnabled">false</item>
     </style>

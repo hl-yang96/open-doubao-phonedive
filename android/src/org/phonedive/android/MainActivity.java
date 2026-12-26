@@ -18,13 +18,11 @@ public final class MainActivity extends Activity {
     private ScrollView scroll;
     private TextView connection,headline,subtitle,userMessage,answer,answerLabel,progressText,voiceHint,model,stageFeedback;
     private EditText task;
-    private FrameLayout voice,send;
+    private FrameLayout send;
     private AssistantOrb presence;
     private Design.VoiceWave voiceWave;
-    private TextView streamBadge, ttsBadge;
     private View pause;
     private final Handler handler=new Handler(Looper.getMainLooper());
-    private Boolean voiceRendered;
     private boolean keyboardOpen, pendingStandby;
     private long homeDeadline;
     private TextView callButton, standbyButton;
@@ -51,38 +49,47 @@ public final class MainActivity extends Activity {
         getWindow().setStatusBarColor(Color.TRANSPARENT);getWindow().setNavigationBarColor(Color.TRANSPARENT);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
         getWindow().getDecorView().setSoundEffectsEnabled(false);
-        root=vertical();root.setClipChildren(false);root.setBackground(new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,new int[]{0xffe7f0f5,Design.PAPER,0xffd4e2ed}));root.setFocusableInTouchMode(true);setContentView(root);
+        root=vertical();root.setClipChildren(false);root.setBackground(new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,new int[]{0xfff9fbff,0xffeaeafe,0xffe0f5f4}));root.setFocusableInTouchMode(true);setContentView(root);
         root.setOnApplyWindowInsetsListener((v,insets)->{android.graphics.Insets bars=insets.getInsets(WindowInsets.Type.systemBars());android.graphics.Insets ime=insets.getInsets(WindowInsets.Type.ime());keyboardOpen=ime.bottom>bars.bottom;root.setPadding(bars.left,bars.top,bars.right,Math.max(bars.bottom,ime.bottom));if(voiceWave!=null)render();return insets;});
         getWindow().getDecorView().post(()->getWindow().getInsetsController().setSystemBarsAppearance(WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS));
         LinearLayout header=row();header.setPadding(dp(22),dp(12),dp(14),dp(8));
-        TextView brand=text("PhoneDive",21,Design.INK);brand.setTypeface(Typeface.create("sans-serif-medium",0));brand.setLetterSpacing(-.035f);header.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
+        TextView brand=text("豆姐",23,Design.INK);brand.setTypeface(Typeface.create("sans-serif-medium",0));brand.setLetterSpacing(-.035f);header.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
+        connection=text("连接手机",12,Design.ACCENT);
+        connection.setPadding(dp(12),dp(8),dp(12),dp(8));connection.setBackground(Design.touch(this,0xaaFFFFFF,18,false));
+        connection.setOnClickListener(v->{if(PhoneService.instance==null)disclosure();else settingsMenu();});
+        header.addView(connection);header.addView(new Space(this),new LinearLayout.LayoutParams(dp(4),1));
         header.addView(icon("plus","新任务",Color.TRANSPARENT,Design.INK,v->newTask()));
         header.addView(icon("history","本次执行记录",Color.TRANSPARENT,Design.INK,v->history()));
         header.addView(icon("settings","设置",Color.TRANSPARENT,Design.INK,v->settingsMenu()));root.addView(header);
-        LinearLayout context=row();context.setPadding(dp(24),dp(4),dp(24),dp(4));
-        connection=text("● 连接手机",12,Design.ACCENT);connection.setPadding(dp(11),dp(7),dp(11),dp(7));connection.setBackground(Design.touch(this,Design.SOFT,16,false));connection.setOnClickListener(v->disclosure());context.addView(connection);
-        context.addView(new Space(this),new LinearLayout.LayoutParams(dp(6),1));
-        streamBadge=text("30FPS",11,Design.SECONDARY);streamBadge.setPadding(dp(9),dp(7),dp(9),dp(7));streamBadge.setBackground(Design.touch(this,0x88e8f1f7,14,true));streamBadge.setOnClickListener(v->screenStream());context.addView(streamBadge);
-        context.addView(new Space(this),new LinearLayout.LayoutParams(dp(6),1));
-        ttsBadge=text("TTS 3.0",11,Design.SECONDARY);ttsBadge.setPadding(dp(9),dp(7),dp(9),dp(7));ttsBadge.setBackground(Design.touch(this,0x88e8f1f7,14,true));ttsBadge.setOnClickListener(v->voiceSettings());context.addView(ttsBadge);
-        context.addView(new Space(this),new LinearLayout.LayoutParams(0,1,1));root.addView(context);
         scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setClipToPadding(false);scroll.setVerticalScrollBarEnabled(false);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         body=vertical();body.setClipChildren(false);body.setPadding(dp(24),dp(12),dp(24),dp(18));scroll.addView(body,new ScrollView.LayoutParams(-1,-1));
         editingHint=text("准备好了，\n告诉我你的目标。",26,Design.INK);editingHint.setTypeface(Typeface.create("sans-serif-medium",0));editingHint.setPadding(0,dp(30),0,0);editingHint.setVisibility(View.GONE);body.addView(editingHint);
         hero=vertical();hero.setClipChildren(false);hero.setGravity(Gravity.CENTER_VERTICAL);body.addView(hero,new LinearLayout.LayoutParams(-1,-1));
-        presence=new AssistantOrb(this,true);hero.addView(presence,new LinearLayout.LayoutParams(dp(146),dp(146)));gap(hero,14);
-        headline=text("你好，\n今天想让我帮你做什么？",30,Design.INK);headline.setTypeface(Typeface.create("sans-serif-medium",0));headline.setLetterSpacing(-.035f);headline.setLineSpacing(dp(4),1);hero.addView(headline);gap(hero,12);
-        subtitle=text("动口不动手，光效指引每一步。\n随时补充或打断，结果直接说给你听。",14,Design.SECONDARY);subtitle.setLineSpacing(dp(5),1);hero.addView(subtitle);gap(hero,24);
-        LinearLayout suggestions=row();suggestions.setClipChildren(false);suggestions.addView(suggestion("scan","圈出点哪","只标注不替你点","看看当前页面，如果我想继续操作，应该点哪个位置？帮我圈出来，不要直接点。"),new LinearLayout.LayoutParams(0,dp(104),1));
-        Space between=new Space(this);suggestions.addView(between,new LinearLayout.LayoutParams(dp(10),1));
-        suggestions.addView(suggestion("search","查信息","跨应用快速查找","打开携程，进入火车票页面，告诉我当前显示的出发地和目的地。只读，不修改，不预订。"),new LinearLayout.LayoutParams(0,dp(104),1));hero.addView(suggestions);
+        hero.setGravity(Gravity.CENTER);
+        presence=new AssistantOrb(this,true);
+        presence.setOnClickListener(v->toggleVoice());
+        presence.setHapticFeedbackEnabled(false);presence.setOnLongClickListener(v->{presence.joke();return true;});
+        hero.addView(presence,new LinearLayout.LayoutParams(dp(236),dp(236)));gap(hero,12);
+        headline=text("",26,Design.INK);headline.setTypeface(Typeface.create("sans-serif-medium",0));
+        headline.setGravity(Gravity.CENTER);headline.setLetterSpacing(-.025f);
+        hero.addView(headline);gap(hero,9);
+        subtitle=text("",14,Design.SECONDARY);subtitle.setGravity(Gravity.CENTER);
+        hero.addView(subtitle);gap(hero,26);
+        LinearLayout hints=row();
+        hints.addView(suggestion("scan","帮我圈出来","看看当前页面，如果我想继续操作，应该点哪个位置？帮我圈出来，不要直接点。"));
+        hints.addView(new Space(this),new LinearLayout.LayoutParams(dp(10),1));
+        hints.addView(suggestion("search","看看机票","打开携程，进入机票页面，告诉我出发地和目的地。只查询，不预订。"));
+        hero.addView(hints,new LinearLayout.LayoutParams(-2,-2));
         conversation=vertical();conversation.setVisibility(View.GONE);body.addView(conversation,new LinearLayout.LayoutParams(-1,-2));gap(conversation,20);
-        TextView you=text("你的目标",11,Design.SECONDARY);conversation.addView(you);gap(conversation,10);
+        TextView you=text("你的任务",11,Design.SECONDARY);conversation.addView(you);gap(conversation,10);
         userMessage=text("",19,Design.INK);userMessage.setTypeface(Typeface.create("sans-serif-medium",0));userMessage.setLineSpacing(dp(6),1);conversation.addView(userMessage);gap(conversation,26);
+        LinearLayout active=row();
+        active.addView(new AssistantOrb(this,false),new LinearLayout.LayoutParams(dp(84),dp(84)));
+        active.setGravity(Gravity.CENTER);conversation.addView(active);gap(conversation,14);
         progress=row();progress.setPadding(dp(14),dp(12),dp(10),dp(12));progress.setBackground(Design.surface(this,Design.SOFT,18,false));
         progressText=text("",13,Design.ACCENT);progress.addView(progressText,new LinearLayout.LayoutParams(0,-2,1));
-        pause=icon("stop","停止当前操作",Color.TRANSPARENT,Design.ACCENT,v->{if(PhoneService.instance!=null)PhoneService.instance.runner.stop("任务与语音已停止，可输入新要求");});progress.addView(pause);conversation.addView(progress);
+        pause=icon("stop","停止当前操作",Color.TRANSPARENT,Design.ACCENT,v->{if(PhoneService.instance!=null)PhoneService.instance.runner.stop("已停下，随时可以继续");});progress.addView(pause);conversation.addView(progress);
         stageFeedback=text("",15,Design.INK);stageFeedback.setPadding(dp(4),dp(16),dp(4),0);stageFeedback.setTextIsSelectable(true);stageFeedback.setVisibility(View.GONE);conversation.addView(stageFeedback);
         answerBlock=vertical();answerBlock.setPadding(0,dp(30),0,dp(10));LinearLayout answerHeader=row();
         Design.Icon mark=new Design.Icon(this,"check",Design.ACCENT);answerHeader.addView(mark,new LinearLayout.LayoutParams(dp(28),dp(28)));
@@ -98,24 +105,32 @@ public final class MainActivity extends Activity {
         actions.addView(new Space(this),new LinearLayout.LayoutParams(dp(10),1));
         actions.addView(standbyButton,new LinearLayout.LayoutParams(0,dp(52),1));
         dock.addView(actions);gap(dock,10);
-        LinearLayout composer=vertical();composer.setPadding(dp(17),dp(8),dp(9),dp(8));composer.setBackground(Design.surface(this,Design.SURFACE,27,true));Design.elevate(composer,27);
-        task=new EditText(this);task.setTextSize(16);task.setTextColor(Design.INK);task.setHintTextColor(Design.SECONDARY);task.setHint("想让我帮你做什么？");task.setBackgroundColor(Color.TRANSPARENT);task.setMinLines(1);task.setMaxLines(4);task.setGravity(Gravity.TOP);task.setPadding(dp(2),dp(11),dp(8),dp(10));task.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);task.setSoundEffectsEnabled(false);
-        composer.addView(task,new LinearLayout.LayoutParams(-1,-2));LinearLayout composerTools=row();
-        model=text("Terra  ·  手机助手",11,Design.SECONDARY);model.setPadding(dp(2),0,0,0);model.setOnClickListener(v->settingsMenu());composerTools.addView(model,new LinearLayout.LayoutParams(0,dp(42),1));model.setGravity(Gravity.CENTER_VERTICAL);
-        voice=icon("voice","开启语音助手",Design.SOFT,Design.INK,v->toggleVoice());composerTools.addView(voice,new LinearLayout.LayoutParams(dp(48),dp(48)));
-        Space actionGap=new Space(this);composerTools.addView(actionGap,new LinearLayout.LayoutParams(dp(8),1));
-        send=icon("send","发送任务",Design.INK,Design.SURFACE,v->submit());composerTools.addView(send,new LinearLayout.LayoutParams(dp(48),dp(48)));composer.addView(composerTools);dock.addView(composer);root.addView(dock);
+        LinearLayout composer=row();composer.setPadding(dp(17),dp(6),dp(7),dp(6));
+        composer.setBackground(Design.surface(this,0xebffffff,28,true));Design.elevate(composer,28);
+        task=new EditText(this);task.setTextSize(16);task.setTextColor(Design.INK);task.setHintTextColor(Design.SECONDARY);
+        task.setHint("输入手机任务…");task.setBackgroundColor(Color.TRANSPARENT);task.setMinLines(1);task.setMaxLines(3);
+        task.setGravity(Gravity.CENTER_VERTICAL);task.setPadding(dp(2),dp(9),dp(8),dp(9));
+        task.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);task.setSoundEffectsEnabled(false);
+        composer.addView(task,new LinearLayout.LayoutParams(0,-2,1));
+        send=icon("send","发送任务",Design.INK,Color.WHITE,v->submit());
+        composer.addView(send,new LinearLayout.LayoutParams(dp(44),dp(44)));
+        dock.addView(composer);gap(dock,4);
+        model=text("",11,Design.SECONDARY);model.setGravity(Gravity.CENTER);model.setOnClickListener(v->settingsMenu());
+        dock.addView(model,new LinearLayout.LayoutParams(-1,dp(26)));root.addView(dock);
         if(state!=null)task.setText(state.getString("draft",""));
     }
-    private View suggestion(String symbol,String title,String caption,String prompt){
-        LinearLayout card=vertical();card.setPadding(dp(14),dp(13),dp(10),dp(12));card.setBackground(Design.touch(this,Design.SURFACE,19,true));card.setSoundEffectsEnabled(false);Design.elevate(card,19);
-        card.addView(new Design.Icon(this,symbol,Design.INK),new LinearLayout.LayoutParams(dp(27),dp(27)));gap(card,7);
-        TextView name=text(title,14,Design.INK);name.setTypeface(Typeface.create("sans-serif-medium",0));card.addView(name);gap(card,5);card.addView(text(caption,12,Design.SECONDARY));
-        card.setOnClickListener(v->{task.setText(prompt);task.setSelection(task.length());task.requestFocus();((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(task,InputMethodManager.SHOW_IMPLICIT);});return card;
+    private View suggestion(String symbol,String title,String prompt){
+        LinearLayout card=row();card.setPadding(dp(12),dp(10),dp(14),dp(10));
+        card.setBackground(Design.touch(this,0x99ffffff,22,true));card.setSoundEffectsEnabled(false);
+        card.addView(new Design.Icon(this,symbol,Design.ACCENT),new LinearLayout.LayoutParams(dp(19),dp(19)));
+        card.addView(new Space(this),new LinearLayout.LayoutParams(dp(6),1));
+        card.addView(text(title,13,Design.INK));
+        card.setOnClickListener(v->{task.setText(prompt);task.setSelection(task.length());task.requestFocus();((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(task,InputMethodManager.SHOW_IMPLICIT);});
+        return card;
     }
     private void render(){
         boolean ready=PhoneService.instance!=null, busy=Runner.running, listening=Runner.listening;
-        connection.setText(!ready?"○ 连接手机":listening?(!Runner.voiceReady?"● 连接语音中":Runner.speaking?"● 正在回复":Runner.wakeStandby?"● 语音待命":"● 正在听"):busy?"● 正在处理":"● 手机已连接");
+        connection.setText(!ready?"○ 连接手机":listening?(!Runner.voiceReady?"● 连接语音中":Runner.speaking?"● 正在回复":Runner.wakeStandby?"● 语音待命":"● 正在听"):busy?"● 正在处理":"● 已连接");
         boolean content=busy || !Runner.heard.isEmpty() || !Runner.answer.isEmpty();
         editingHint.setVisibility(!content && keyboardOpen?View.VISIBLE:View.GONE);
         hero.setVisibility(content || keyboardOpen?View.GONE:View.VISIBLE);conversation.setVisibility(content?View.VISIBLE:View.GONE);
@@ -131,33 +146,21 @@ public final class MainActivity extends Activity {
         callButton.setText(!listening || Runner.wakeStandby?"开启通话":"结束通话");
         standbyButton.setText(listening && Runner.wakeStandby?"关闭待命":"后台待命");
         String wakePhrase=p.getString("wakePhrase","你好豆包");
-        if(streamBadge!=null){
-            boolean hasStream=ScreenStreamService.instance!=null;
-            streamBadge.setText(hasStream?"● 30FPS采集":"流畅采集");
-            streamBadge.setTextColor(hasStream?0xff0f766e:Design.SECONDARY);
-        }
-        if(ttsBadge!=null){
-            boolean isV3=p.getString("ttsProvider","doubao").equals("doubao") && p.getString("ttsModel","seed-tts-2.0").equals("doubao-seed-tts-3.0");
-            boolean isQuiet=System.currentTimeMillis()<p.getLong("quietUntil",0);
-            ttsBadge.setText(isQuiet?"静默中":isV3?"TTS 3.0":p.getString("ttsProvider","doubao").equals("bailian")?"百炼音色":"TTS 2.0");
-            ttsBadge.setTextColor(isQuiet?0xffb45309:Design.ACCENT);
-        }
-        headline.setText(listening?(Runner.wakeStandby?"说声「"+wakePhrase+"」，\n我就来帮你。":"我在听，\n慢慢说。"):"你好，\n今天想让我帮你做什么？");
-        subtitle.setText(listening?(Runner.wakeStandby?"唤醒后，直接告诉我你想做什么。\n点「关闭待命」停止收音。":"随时补充，说话即可打断我。\n点击 × 结束对话并关闭麦克风。"):"动口不动手，光效指引每一步。\n随时补充或打断，结果直接说给你听。");
+        headline.setText(listening?(Runner.wakeStandby?"叫我一声就来":"嗯，我在听"):"这次想让我做什么？");
+        subtitle.setText(listening?(Runner.wakeStandby?"说「"+wakePhrase+"」唤醒我":"随时补充要求，说「停止」就停下"):"说一声，我来帮你操作手机");
         userMessage.setText(Runner.heard.isEmpty()?"正在接收你的要求…":Runner.heard);
-        progressText.setText(busy?shortStatus(Runner.status):Runner.answerKind.equals("question")?"等待你确认":Runner.answerKind.equals("answer")?"本轮已完成":Runner.status);
+        progressText.setText(busy?(PhoneService.instance!=null && PhoneService.instance.secondaryActive?"副屏 · ":"")+shortStatus(Runner.status):Runner.answerKind.equals("question")?"等待你确认":Runner.answerKind.equals("answer")?"本轮已完成":Runner.status);
         pause.setVisibility(busy?View.VISIBLE:View.GONE);
         stageFeedback.setVisibility(Runner.feedback.isEmpty()?View.GONE:View.VISIBLE);if(!Runner.feedback.equals(stageFeedback.getText().toString()))stageFeedback.setText(Runner.feedback);
         answerBlock.setVisibility(Runner.answer.isEmpty()?View.GONE:View.VISIBLE);if(!Runner.answer.equals(answer.getTag())){answer.setText(AnswerText.render(Runner.answer));answer.setTag(Runner.answer);}
-        answerLabel.setText(Runner.answerKind.equals("question")?"需要你确认":Runner.answerKind.equals("error")?"连接提示":"PhoneDive  ·  处理结果");
-        if(voiceRendered==null || voiceRendered!=(listening && !Runner.wakeStandby)){voiceRendered=listening && !Runner.wakeStandby;voice.removeAllViews();voice.addView(new Design.Icon(this,voiceRendered?"close":"voice",Design.INK),new FrameLayout.LayoutParams(-1,-1));}
-        voice.setContentDescription(voiceRendered?"结束语音对话":"开启语音助手");
+        answerLabel.setText(Runner.answerKind.equals("question")?"需要你确认":Runner.answerKind.equals("error")?"连接提示":"豆姐  ·  处理结果");
         voiceWave.setVisibility(listening?View.VISIBLE:View.GONE);voiceWave.invalidate();
         voiceHint.setVisibility(listening || !Runner.speechNotice.isEmpty()?View.VISIBLE:View.GONE);voiceHint.setText(!Runner.speechNotice.isEmpty()?Runner.speechNotice:!Runner.voiceReady?"正在建立语音连接…":Runner.speaking?"正在回复 · 你可以直接说话打断":Runner.wakeStandby?"持续语音待命 · 说「"+wakePhrase+"」唤醒": "正在聆听，可以继续补充\n说「停止」暂停操作 · 点击 × 结束对话");
         model.setText(System.currentTimeMillis()<getSharedPreferences("settings",0).getLong("quietUntil",0)?modelName()+" · 静默至08:30":modelName()+" · 手机助手");
     }
     private String shortStatus(String value){if(value.startsWith("结果："))return "已完成";if(value.startsWith("需要你确认："))return "等待你确认";return PhoneService.clip(value,70);}
-    private void submit(){if(!ready())return;String words=task.getText().toString().trim();if(words.isEmpty()){task.requestFocus();return;}PhoneService.instance.runner.start(words);task.setText("");hideKeyboard();root.requestFocus();moveTaskToBack(true);}
+    private void submit(){if(!ready())return;String words=task.getText().toString().trim();if(words.isEmpty()){task.requestFocus();return;}PhoneService.instance.runner.start(words);task.setText("");hideKeyboard();root.requestFocus();
+        if(!words.matches("(?s).*(后台|副屏|虚拟屏).*"))moveTaskToBack(true);}
     private void hideKeyboard(){((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(task.getWindowToken(),0);}
     @Override public boolean dispatchKeyEvent(android.view.KeyEvent event){
         if(event.getAction()==android.view.KeyEvent.ACTION_DOWN && event.isCtrlPressed()){
@@ -229,7 +232,7 @@ public final class MainActivity extends Activity {
             startForegroundService(new Intent(this,ScreenStreamService.class).putExtra("result",result).putExtra("consent",data));
         if(request==502 && result==RESULT_OK && data!=null && data.getData()!=null)Diagnostics.export(this,data.getData());
     }
-    private void settingsMenu(){hideKeyboard();root.requestFocus();LinearLayout box=sheetContent("偏好与连接");final Dialog[] d={null};box.addView(menuRow("模型与语音配置",modelName()+" / 百炼",()->{d[0].dismiss();settings();}));gap(box,8);box.addView(menuRow("语音与播报","承接语、播报音色与夜间静默",()->{d[0].dismiss();voiceSettings();}));gap(box,8);box.addView(menuRow("手机连接",PhoneService.instance!=null?"无障碍服务已连接":"需要开启无障碍服务",()->{d[0].dismiss();disclosure();}));gap(box,8);box.addView(menuRow("本地诊断","无账号的操作测试页",()->{d[0].dismiss();startActivity(new Intent(this,LabActivity.class));}));gap(box,8);box.addView(menuRow("流畅画面采集",ScreenStreamService.instance!=null?"实时采集已连接 · 点击停止":"授权屏幕共享，减少截图等待",()->{d[0].dismiss();screenStream();}));gap(box,8);box.addView(menuRow("导出完整诊断","包含截图和动作文本，仅保存在本机",()->{d[0].dismiss();Intent export=new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/zip").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"PhoneDive-debug-"+System.currentTimeMillis()+".zip");startActivityForResult(export,502);}));gap(box,18);box.addView(text("PhoneDive "+appVersion()+"  ·  任务始终由你掌控",11,Design.SECONDARY));d[0]=sheet(box,false);}
+    private void settingsMenu(){hideKeyboard();root.requestFocus();LinearLayout box=sheetContent("偏好与连接");final Dialog[] d={null};box.addView(menuRow("模型与语音配置",modelName()+" / 百炼",()->{d[0].dismiss();settings();}));gap(box,8);box.addView(menuRow("语音与播报","承接语、播报音色与夜间静默",()->{d[0].dismiss();voiceSettings();}));gap(box,8);box.addView(menuRow("手机连接",PhoneService.instance!=null?"无障碍服务已连接":"需要开启无障碍服务",()->{d[0].dismiss();disclosure();}));gap(box,8);box.addView(menuRow("后台执行","连接独立副屏，主屏留给你",()->{d[0].dismiss();message("让豆姐在副屏操作","电脑授权连接这台手机后，用 scrcpy --new-display=576x1280/224 --no-audio 打开副屏。保持连接。\n\n说「后台打开时钟」或在文字任务后加「在后台执行」。说「前台执行」可切回主屏。部分应用不支持多屏，断开时请重新连接。\n\n后台待命只负责听唤醒词，和副屏是两个独立开关。","知道了",()->{});}));gap(box,8);box.addView(menuRow("本地诊断","无账号的操作测试页",()->{d[0].dismiss();startActivity(new Intent(this,LabActivity.class));}));gap(box,8);box.addView(menuRow("流畅画面采集",ScreenStreamService.instance!=null?"实时采集已连接 · 点击停止":"授权屏幕共享，减少截图等待",()->{d[0].dismiss();screenStream();}));gap(box,8);box.addView(menuRow("导出完整诊断","包含截图和动作文本，仅保存在本机",()->{d[0].dismiss();Intent export=new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/zip").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"PhoneDive-debug-"+System.currentTimeMillis()+".zip");startActivityForResult(export,502);}));gap(box,18);box.addView(text("PhoneDive "+appVersion()+"  ·  任务始终由你掌控",11,Design.SECONDARY));d[0]=sheet(box,false);}
     private View menuRow(String title,String caption,Runnable click){LinearLayout box=vertical();box.setPadding(dp(16),dp(16),dp(16),dp(16));box.setBackground(Design.touch(this,Design.SURFACE,18,true));box.addView(text(title,16,Design.INK));gap(box,7);box.addView(text(caption,12,Design.SECONDARY));box.setOnClickListener(v->click.run());box.setSoundEffectsEnabled(false);return box;}
     private EditText keyField(String hint){EditText field=new EditText(this);field.setSingleLine(true);field.setTextSize(14);field.setTextColor(Design.INK);field.setHintTextColor(Design.SECONDARY);field.setHint(hint);field.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);field.setPadding(dp(14),dp(14),dp(14),dp(14));field.setBackground(Design.surface(this,Design.SURFACE,14,true));field.setSoundEffectsEnabled(false);return field;}
     private String modelName(){return getSharedPreferences("settings",0).getString("modelProvider","terra").equals("deepseek")?"DeepSeek Flash 1214":"Terra";}

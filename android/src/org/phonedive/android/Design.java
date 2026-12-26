@@ -7,9 +7,9 @@ import android.view.View;
 
 /** Shared visual tokens and original, resolution-independent line icons. */
 final class Design {
-    static final int PAPER=0xffdce8ef, SURFACE=0xffe8f1f7, INK=0xff172235,
-        SECONDARY=0xff5b6c7a, LINE=0xfff5fbff, SOFT=0xffcedee8,
-        ACCENT=0xff3d576d, LILAC=0xffd9e4f0;
+    static final int PAPER=0xffdce8ef, SURFACE=0xffe8f1f7, INK=0xff292746,
+        SECONDARY=0xff605f79, LINE=0xfff5fbff, SOFT=0xcfffffff,
+        ACCENT=0xff5348a5, LILAC=0xffd9e4f0;
     static int dp(Context c,float n){return Math.round(n*c.getResources().getDisplayMetrics().density);}
     static GradientDrawable surface(Context c,int fill,float radius,boolean border){
         GradientDrawable out=new GradientDrawable();

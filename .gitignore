@@ -29,3 +29,4 @@ build/
 
 .gradle/
 android/local.properties
+!android/res/drawable-nodpi/doujie_atlas.png

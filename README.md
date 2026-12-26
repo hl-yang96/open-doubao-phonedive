@@ -28,3 +28,11 @@ PHONEDIVE_BUILD_PYTHON=python3.12 python3.12 android/build.py --tests
 PhoneDive 是共用引擎的维护仓库。将两个仓库并列检出，在 PhoneDive 目录运行 `python3 tools/sync_android.py --write`，再运行 `python3 tools/sync_android.py` 比对。同步器校验目标文件的旧指纹，发现独立修改会停止并提示人工合并。此仓库的 CI 会验证源码清单并运行离线测试。
 
 MIT License
+
+## 表情与副屏
+
+点头像直接开启通话，长按空闲的头像触发搞怪彩蛋。待命、聆听、操作、询问、完成各有不同表情，说话口型响应实时输出音量。
+
+[副屏执行指南](android/docs/background.zh-CN.md) · [电脑辅助工具](tools/secondary_display.py)。这是实验功能，要求授权的电脑保持连接。明确说「在后台执行」才会切到副屏，副屏失联不会自行接管主屏。
+
+MIT 许可适用于项目代码。角色美术为用户提供参考图后生成的演示素材，未附原始照片。第三方品牌、标识与角色权利归各自权利人，发布衍生版本时请使用有权使用的素材。

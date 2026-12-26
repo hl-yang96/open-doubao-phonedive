@@ -38,7 +38,7 @@ final class Runner {
     }
     void stop(String reason) {
         try{RuntimeStats.event(service,"session_stop",new JSONObject().put("reason",reason.contains("接管")?"overlay_or_touch":reason.contains("无障碍")?"accessibility_lost":reason.contains("语音")?"voice_end":"user_or_configuration"));}catch(Exception ignored){}
-        generation.incrementAndGet();feedback="";running=false;answerKind="";audioLevel=0;audioAt=0;speaking=false;wakeStandby=false;outputLevel=0;service.speech.stop();service.glow(false);
+        generation.incrementAndGet();service.secondaryActive=false;feedback="";running=false;answerKind="";audioLevel=0;audioAt=0;speaking=false;wakeStandby=false;outputLevel=0;service.speech.stop();service.glow(false);
         if(VoiceService.active())VoiceService.end(false);
         PyObject old=engine;engine=null;activeToken=-1;
         if(old!=null)commands.execute(()->{try{old.callAttr("close");}catch(Exception ignored){}});
@@ -100,11 +100,13 @@ final class Runner {
             JSONObject event=new JSONObject(json);RuntimeStats.event(service,event.optString("kind"),event);String kind=event.getString("kind"),text=event.optString("text");
             switch(kind) {
                 case "connected": publish("助手已就绪");break;
-                case "state": running=!(text.equals("等待指令") || text.equals("等待补充"));service.glow(running);if(running || listening)service.overlay(true);publish(text);break;
+                case "state": running=!(text.equals("等待指令") || text.equals("等待补充"));service.glow(running && !service.secondaryActive);if(running || listening)service.overlay(true);publish(text);break;
                 case "send": if(running)publish(event.optString("lane").equals("actor")?"正在看屏幕，规划下一步…":"正在核对任务…");break;
                 case "dispatch": publish(text);break;
                 case "highlight": publish("已圈出："+text);break;
                 case "receipt": if(!event.optBoolean("applied"))publish("重新观察，核对操作目标…");break;
+                case "display": publish("正在使用"+text);break;
+                case "partial_transcript": heard=text;break;
                 case "asr": feedback="";speechNotice="";heard=text;answer="";answerKind="";break;
                 case "speaking": speaking=event.optBoolean("on");if(speaking)speechNotice="";if(!speaking)outputLevel=0;service.progress(status);break;
                 case "output_level": outputLevel=(float)event.optDouble("level");outputAt=android.os.SystemClock.elapsedRealtime();break;

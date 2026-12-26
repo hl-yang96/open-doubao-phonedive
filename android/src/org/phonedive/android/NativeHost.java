@@ -14,6 +14,24 @@ import java.io.ByteArrayOutputStream;
 public final class NativeHost {
     private final PhoneService service;
     private volatile long motionEpoch;
+    private volatile TaskDisplay secondary;
+    public String selectDisplay(boolean background,long token) throws Exception {
+        return service.onMain(()->{
+            service.runner.check(token);
+            TaskDisplay target=background?new TaskDisplay(service,TaskDisplay.available(service)):null;
+            secondary=target;
+            service.secondaryActive=target!=null;
+            expectedEditor="";
+            if(background)service.glow(false);
+            return background?"display:"+target.id:"primary";
+        });
+    }
+
+    public boolean displayAlive(){
+        TaskDisplay target=secondary;
+        if(target==null)return false;
+        try{target.requireLive();return true;}catch(IllegalStateException lost){return false;}
+    }
     public void cancelMotion(long epoch){motionEpoch=epoch;}
     NativeHost(PhoneService service) { this.service=service; }
     public void event(String json,long token) {service.runner.event(json,token);}
@@ -31,9 +49,9 @@ public final class NativeHost {
             .put("model",p.getString("ttsModel","seed-tts-2.0"))
             .put("speaker",p.getString("ttsVoice",p.getString("ttsProvider","doubao").equals("bailian")?"longanhuan_v3":"zh_female_vv_uranus_bigtts")).toString();
     }
-    public void highlight(int x,int y,int frameW,int frameH,String label){service.showGuide(x,y,frameW,frameH,label);}
-    public void showTap(int x,int y,int endX,int endY,int frameW,int frameH,boolean swipe){service.showRipple(x,y,endX,endY,frameW,frameH,swipe);}
-    public boolean nudgeOverlay(int frameW,int frameH,int x,int y){return service.nudgeOverlay(frameW,frameH,x,y);}
+    public void highlight(int x,int y,int frameW,int frameH,String label){if(secondary==null)service.showGuide(x,y,frameW,frameH,label);}
+    public void showTap(int x,int y,int endX,int endY,int frameW,int frameH,boolean swipe){if(secondary==null)service.showRipple(x,y,endX,endY,frameW,frameH,swipe);}
+    public boolean nudgeOverlay(int frameW,int frameH,int x,int y){return secondary==null && service.nudgeOverlay(frameW,frameH,x,y);}
     public String speechKey() throws Exception{return Vault.load(service,service.getSharedPreferences("settings",0).getString("ttsProvider","doubao").equals("bailian")?"asr":"tts");}
     public boolean speechAllowed(){return service.speech.allowed();}
     public long speechStop(){return service.speech.stopFor(this);}
@@ -66,8 +84,10 @@ public final class NativeHost {
     public FramePacket captureFrame() throws Exception {return capturePacket(false);}
     private FramePacket capturePacket(boolean jpeg) throws Exception {
         long start=android.os.SystemClock.elapsedRealtime();
+        TaskDisplay display=secondary;
+        if(display!=null)display.requireLive();
         String owner=window();
-        ScreenStreamService stream=ScreenStreamService.instance;
+        ScreenStreamService stream=display==null?ScreenStreamService.instance:null;
         PhoneService.Screen candidate=null;
         if(stream!=null){
             try {candidate=stream.next(lastStreamId);}
@@ -82,7 +102,9 @@ public final class NativeHost {
                 }
             }
         }
-        try(PhoneService.Screen screen=candidate==null?service.capturePixels():candidate) {
+        try(PhoneService.Screen screen=candidate==null?service.capturePixels(display==null?0:display.id):candidate) {
+            if(display!=secondary)return new FramePacket("{}",null);
+            if(display!=null)display.requireLive();
             long encode=android.os.SystemClock.elapsedRealtime();
             android.graphics.Bitmap bitmap=screen.image;
             int longest=Math.max(bitmap.getWidth(),bitmap.getHeight());
@@ -101,7 +123,7 @@ public final class NativeHost {
                 .put("captured_at_device_ms",screen.capturedAt).put("tree_ms",0).put("nodes",0)
                 .put("capture_interval_ms",candidate==null?350:ScreenStreamService.FRAME_INTERVAL_MS)
                 .put("capture_id",screen.source+":"+screen.captureId).put("source",screen.source)
-                .put("overlays",service.overlayBounds(Math.max(1,Math.round(bitmap.getWidth()*Math.min(1f,1280f/longest))),Math.max(1,Math.round(bitmap.getHeight()*Math.min(1f,1280f/longest)))))
+                .put("overlays",display!=null?new JSONArray():service.overlayBounds(Math.max(1,Math.round(bitmap.getWidth()*Math.min(1f,1280f/longest))),Math.max(1,Math.round(bitmap.getHeight()*Math.min(1f,1280f/longest)))))
                 .put("width",Math.max(1,Math.round(bitmap.getWidth()*Math.min(1f,1280f/longest))))
                 .put("height",Math.max(1,Math.round(bitmap.getHeight()*Math.min(1f,1280f/longest))))
                 .put("age_ms",android.os.SystemClock.elapsedRealtime()-screen.capturedAt);
@@ -115,9 +137,19 @@ public final class NativeHost {
         }
     }
 
+    private AccessibilityNodeInfo primaryRoot(){
+        AccessibilityNodeInfo n=android.os.Build.VERSION.SDK_INT>=33?service.getRootInActiveWindow(0):service.getRootInActiveWindow();
+        if(n==null)return TaskDisplay.primaryRoot(service);
+        android.view.accessibility.AccessibilityWindowInfo w=n.getWindow();
+        if(w!=null && w.getDisplayId()==0)return n;
+        n.recycle();
+        return TaskDisplay.primaryRoot(service);
+    }
     public String window() throws Exception {
         return service.onMain(() -> {
-            AccessibilityNodeInfo root=(android.os.Build.VERSION.SDK_INT>=33?service.getRootInActiveWindow(0):service.getRootInActiveWindow());if(root==null)return "";
+            TaskDisplay target=secondary;
+            if(target!=null)return target.identity();
+            AccessibilityNodeInfo root=primaryRoot();if(root==null)return "";
             try{return root.getPackageName()+"/"+root.getWindowId();}finally{root.recycle();}
         });
     }
@@ -133,7 +165,10 @@ public final class NativeHost {
             android.content.ComponentName parsed=android.content.ComponentName.unflattenFromString(component);
             if(parsed==null || !resolve(parsed.getPackageName()).equals(component))return false;
             Intent intent=service.getPackageManager().getLaunchIntentForPackage(parsed.getPackageName());
-            service.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));return true;
+            TaskDisplay target=secondary;
+            if(target!=null)target.launch(intent);
+            else service.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            return true;
         });
     }
 
@@ -141,6 +176,11 @@ public final class NativeHost {
         return service.onMain(() -> {
             service.runner.check(token);
             if(!window().equals(expectedWindow))return false;
+            if(secondary!=null){
+                // System navigation has no display parameter. Never send it to display 0.
+                if(code==4)return secondary.back();
+                return false;
+            }
             if(code==3)return service.performGlobalAction(PhoneService.GLOBAL_ACTION_HOME);
             if(code==4)return service.performGlobalAction(PhoneService.GLOBAL_ACTION_BACK);
             if(code==187)return service.performGlobalAction(PhoneService.GLOBAL_ACTION_RECENTS);
@@ -149,7 +189,8 @@ public final class NativeHost {
     }
 
     private AccessibilityNodeInfo editorNode() {
-        AccessibilityNodeInfo root=service.getRootInActiveWindow();
+        TaskDisplay target=secondary;
+        AccessibilityNodeInfo root=target==null?primaryRoot():target.root();
         if(root==null)return null;
         AccessibilityNodeInfo node=root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);root.recycle();
         if(node==null)return null;
@@ -200,6 +241,7 @@ public final class NativeHost {
     private boolean performGesture(String json,long token) throws Exception {
         JSONObject args=new JSONObject(json);
         long epoch=args.getLong("epoch");
-        return service.dispatchPixels(args,token,()->epoch==motionEpoch && sameWindow(args.optString("window")));
+        TaskDisplay target=secondary;
+        return service.dispatchPixels(args,token,()->epoch==motionEpoch && target==secondary && sameWindow(args.optString("window")),target==null?0:target.id);
     }
 }

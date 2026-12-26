@@ -17,6 +17,7 @@ from PIL import Image
 from phonedive.native_android import Android, Handoff
 from phonedive.native_session import Conversation
 from phonedive.cloud_voice import BailianVoice
+from phonedive_display import requested_display
 from phonedive.audio_meter import AudioLevelFeed, PCMEnvelope
 from phonedive_voice import WakeGate, END, doubao_pcm, bailian_pcm, RATE, ACKNOWLEDGEMENTS, OPENING_GREETINGS, playback_echo, concise_reply, CONTROL_PREFIX
 import numpy as np
@@ -237,6 +238,8 @@ class Engine:
         self.speech_queue = collections.deque()
         self.gate = WakeGate(False)
         self.pending_voice = False
+        self.secondary = False
+        self.route_blocked = False
         self.greeting_pending = False
         self.last_feedback_at = 0
         self.spoken_text = ""
@@ -319,6 +322,7 @@ class Engine:
     async def _run(self):
         self.loop = asyncio.get_running_loop()
         self.video = NativeVideo(self.host, self.token)
+        self.video.suspended = True
         engine_options = model_options(self.host)
         self.device = NativeAndroid(self.host, self.video, self.token, edge=720 if engine_options["engine"] == "terra" else None)
         self.gate = WakeGate(False)  # The explicit microphone button starts an open session.
@@ -334,7 +338,9 @@ class Engine:
             voice_requested = self.pending_voice
             self.pending_voice = False
         for words, final, typed in pending:
-            self.session.update(words, final, typed=typed)
+            if self._route(words, final):
+                self._suspend_capture(False)
+                self.session.update(words, final, typed=typed)
         self.stop_event = asyncio.Event()
         if voice_requested and not closed:
             self.start_voice()
@@ -362,6 +368,42 @@ class Engine:
             return True
         return False
 
+    def _route(self, words, final):
+        if not words.strip():
+            return False
+        target = requested_display(words)
+        if target is None:
+            if getattr(self, "route_blocked", False):
+                if final:
+                    self.emit("error", text="副屏还没就绪。接好后说「后台执行」，或明确说「前台执行」。")
+                return False
+            return True
+        if not final:
+            return False
+        if target == getattr(self, "secondary", False) and not getattr(self, "route_blocked", False):
+            if not target or getattr(self.host, "displayAlive", lambda: True)():
+                return True
+        # Fence outstanding gestures and preflight frames before changing transport.
+        self.session.pause()
+        self._suspend_capture(True)
+        self.video.invalidate()
+        self.device.audit = None
+        self.device.touch.window = ""
+        self.video.pending = ""
+        try:
+            route = str(self.host.selectDisplay(target, self.token))
+            if (target and not route.startswith("display:")) or (not target and route != "primary"):
+                raise ValueError("unbound route")
+        except Exception:
+            self.route_blocked = True
+            self.emit("error", text="没连上副屏，主屏没有接手。请连接副屏或说「前台执行」。")
+            return False
+        self.route_blocked = False
+        self.secondary = target
+        self._suspend_capture(False)
+        self.emit("display", secondary=target, text="后台副屏" if target else "手机主屏")
+        return True
+
     def _suspend_capture(self, standby):
         video = getattr(self, "video", None)
         if video is not None and video.suspended != standby:
@@ -379,9 +421,9 @@ class Engine:
                 self.pending.append((words, final, typed))
                 return
         def apply():
-            if words.strip():
+            if self._route(words, final):
                 self._suspend_capture(False)
-            self.session.update(words, final, typed=typed)
+                self.session.update(words, final, typed=typed)
         self.loop.call_soon_threadsafe(apply)
 
     async def audio_events(self):
@@ -525,7 +567,15 @@ class Engine:
                         engine.speak(random.choice(ACKNOWLEDGEMENTS))
                         self.pending_greeting = False
                     if value:
-                        yield kind, value, elapsed
+                        # A trailing “在后台执行” can arrive only in the final ASR revision.
+                        # On routing-capable hosts defer physical actions until committed.
+                        if not final and hasattr(getattr(engine, "host", None), "selectDisplay"):
+                            if value.strip("，。！ ") not in ("停止", "暂停", "停"):
+                                if engine.gate.awake:
+                                    engine.emit("partial_transcript", text=value)
+                                continue
+                        if engine._route(value, final):
+                            yield kind, value, elapsed
         return CallVoice()
 
     def interrupt_speech(self):

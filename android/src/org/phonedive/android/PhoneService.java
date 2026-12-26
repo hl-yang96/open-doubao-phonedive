@@ -57,9 +57,10 @@ public final class PhoneService extends AccessibilityService {
         Runner.publish("已连接。请在 PhoneDive 中输入任务。");
     }
 
+    volatile boolean secondaryActive;
     private volatile long injectingUntil;
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
-        if (event.getEventType() == AccessibilityEvent.TYPE_TOUCH_INTERACTION_START && runner != null && SystemClock.elapsedRealtime()>injectingUntil)
+        if (!secondaryActive && event.getEventType() == AccessibilityEvent.TYPE_TOUCH_INTERACTION_START && runner != null && SystemClock.elapsedRealtime()>injectingUntil)
             runner.pauseCurrent("操作已暂停，可继续说话或手动接管");
     }
 
@@ -202,10 +203,10 @@ public final class PhoneService extends AccessibilityService {
             wm.getDefaultDisplay().getRealSize(display);
 
             overlay=new LinearLayout(this);overlay.setOrientation(LinearLayout.HORIZONTAL);overlay.setGravity(Gravity.CENTER_VERTICAL);
-            overlay.setPadding(Design.dp(this,6),Design.dp(this,4),Design.dp(this,4),Design.dp(this,4));
+            overlay.setPadding(Design.dp(this,2),Design.dp(this,2),Design.dp(this,4),Design.dp(this,2));
             android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
-            bg.setColor(0xd8121a2c);bg.setCornerRadius(Design.dp(this,28));
-            bg.setStroke(Design.dp(this,1),0x557dd3fc);
+            bg.setColor(0xe3292746);bg.setCornerRadius(Design.dp(this,28));
+            bg.setStroke(Design.dp(this,1),0x88ffffff);
             overlay.setBackground(bg);overlay.setElevation(Design.dp(this,10));overlay.setSoundEffectsEnabled(false);
 
             overlayOrb=new AssistantOrb(this,false);
@@ -266,7 +267,7 @@ public final class PhoneService extends AccessibilityService {
     void progress(String status) {
         main.post(() -> {
             if(overlayOrb!=null){
-                overlayOrb.setContentDescription(Runner.speaking?"AI 正在说话":Runner.listening?"正在听你说话":Runner.running?"AI 正在操作":"查看任务结果");
+                overlayOrb.setContentDescription(Runner.speaking?"AI 正在说话":Runner.running?"豆姐正在操作":Runner.wakeStandby?"豆姐正在待命":Runner.listening?"正在听你说话":"查看任务结果");
                 overlayOrb.invalidate();
             }
             if(overlayDetail!=null){
@@ -278,11 +279,11 @@ public final class PhoneService extends AccessibilityService {
                 else if(Runner.listening && !Runner.wakeStandby)brief="在听";
                 else if(Runner.listening && Runner.wakeStandby)brief="待命";
                 overlayDetail.setText(brief);
-                overlayDetail.setVisibility(brief.isEmpty()?android.view.View.GONE:android.view.View.VISIBLE);
+                overlayDetail.setVisibility(android.view.View.GONE);
             }
             if(edge!=null){
                 int mode=Runner.speaking?2:(Runner.listening && !Runner.wakeStandby && !Runner.running)?1:0;
-                edge.setState(Runner.running || Runner.speaking || (Runner.listening && Runner.voiceReady && !Runner.wakeStandby),mode);
+                edge.setState(!secondaryActive && (Runner.running || Runner.speaking || (Runner.listening && Runner.voiceReady && !Runner.wakeStandby)),mode);
             }
         });
     }
@@ -312,14 +313,15 @@ public final class PhoneService extends AccessibilityService {
     }
 
     // Production video transport. No node traversal, OCR, overlay toggling or action audit.
-    synchronized Screen capturePixels() throws Exception {
+    Screen capturePixels() throws Exception {return capturePixels(Display.DEFAULT_DISPLAY);}
+    synchronized Screen capturePixels(int targetDisplay) throws Exception {
         if(getSystemService(KeyguardManager.class).isKeyguardLocked())throw new Exception("请本人解锁手机");
         long wait=350-(SystemClock.elapsedRealtime()-lastPixelRequest);
         if(wait>0)Thread.sleep(wait);
         Screen screen=new Screen();
         long started=SystemClock.elapsedRealtime();
         CompletableFuture<Bitmap> future=new CompletableFuture<>();
-        onMain(()->{lastPixelRequest=SystemClock.elapsedRealtime();takeScreenshot(Display.DEFAULT_DISPLAY,getMainExecutor(),new TakeScreenshotCallback(){
+        onMain(()->{lastPixelRequest=SystemClock.elapsedRealtime();takeScreenshot(targetDisplay,getMainExecutor(),new TakeScreenshotCallback(){
             @Override public void onSuccess(ScreenshotResult result){
                 try {
                     Bitmap hardware=Bitmap.wrapHardwareBuffer(result.getHardwareBuffer(),result.getColorSpace());
@@ -336,11 +338,15 @@ public final class PhoneService extends AccessibilityService {
         try {screen.image=future.get(5,TimeUnit.SECONDS);}
         catch(Exception error){future.cancel(false);screen.close();throw error;}
         finally{lastCapture=SystemClock.elapsedRealtime();}
+        if(targetDisplay!=0)screen.source="secondary-"+targetDisplay;
         screen.capturedAt=lastCapture;screen.captureId=lastCapture;screen.screenshotMs=lastCapture-started;
         return screen;
     }
 
     boolean dispatchPixels(JSONObject args,long generation,java.util.function.BooleanSupplier current) throws Exception {
+        return dispatchPixels(args,generation,current,Display.DEFAULT_DISPLAY);
+    }
+    boolean dispatchPixels(JSONObject args,long generation,java.util.function.BooleanSupplier current,int targetDisplay) throws Exception {
         JSONArray size=args.getJSONArray("size"),start=args.getJSONArray("start");
         JSONArray end=args.optJSONArray("end");
         double hold=args.optDouble("hold",0);
@@ -352,7 +358,9 @@ public final class PhoneService extends AccessibilityService {
             runner.check(generation);
             if(!current.getAsBoolean())throw new InterruptedException();
             android.graphics.Point display=new android.graphics.Point();
-            getSystemService(android.hardware.display.DisplayManager.class).getDisplay(0).getRealSize(display);
+            Display targetScreen=getSystemService(android.hardware.display.DisplayManager.class).getDisplay(targetDisplay);
+            if(targetScreen==null || !targetScreen.isValid())throw new InterruptedException();
+            targetScreen.getRealSize(display);
             float x=(float)(start.getDouble(0)*(display.x-1)/(size.getInt(0)-1));
             float y=(float)(start.getDouble(1)*(display.y-1)/(size.getInt(1)-1));
             Path path=new Path();path.moveTo(x,y);
@@ -371,7 +379,7 @@ public final class PhoneService extends AccessibilityService {
             // Keep manual stop usable. Move the capsule only if it covers this gesture;
             // never hide/show it or delay every action/capture.
             boolean moved=false;
-            if(overlay!=null && overlay.getVisibility()==android.view.View.VISIBLE){
+            if(targetDisplay==0 && overlay!=null && overlay.getVisibility()==android.view.View.VISIBLE){
                 int[] at=new int[2];overlay.getLocationOnScreen(at);
                 Rect bounds=new Rect(at[0],at[1],at[0]+overlay.getWidth(),at[1]+overlay.getHeight());
                 Rect target=new Rect((int)x,(int)y,(int)x+1,(int)y+1);
@@ -390,7 +398,7 @@ public final class PhoneService extends AccessibilityService {
             runner.check(generation);
             if(!current.getAsBoolean())throw new InterruptedException();
             injectingUntil=SystemClock.elapsedRealtime()+gestureDuration+200;
-            boolean accepted=dispatchGesture(new GestureDescription.Builder().addStroke(new GestureDescription.StrokeDescription(path,0,gestureDuration)).build(),new GestureResultCallback(){
+            boolean accepted=dispatchGesture(new GestureDescription.Builder().setDisplayId(targetDisplay).addStroke(new GestureDescription.StrokeDescription(path,0,gestureDuration)).build(),new GestureResultCallback(){
                 @Override public void onCompleted(GestureDescription g){done.complete(true);}
                 @Override public void onCancelled(GestureDescription g){done.complete(false);}
             },main);
