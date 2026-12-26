@@ -1,0 +1,17 @@
+name: Android source checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python tools/sync_android.py --verify-local
+      - run: python -m pip install "numpy>=1.26,<3" "Pillow>=10,<13" "httpx[http2]>=0.27,<1" "filelock>=3.14,<4" "websockets>=15,<17" "python-socks[asyncio]>=2.4,<3" "av>=14,<17"
+      - run: python -m unittest discover -s tests
+        env:
+          PYTHONPATH: src:android/python
