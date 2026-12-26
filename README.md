@@ -2,6 +2,8 @@
 
 把语音或文字变成手机上的实际操作。基于 [PhoneDive](https://github.com/hl-yang96/PhoneDive) 的独立开源 Android 客户端，与豆包及字节跳动无隶属关系。
 
+[下载安卓和电脑安装包](https://github.com/hl-yang96/open-doubao-phonedive/releases/tag/v0.4.0-preview) · [桌面设置与支持范围](https://github.com/hl-yang96/PhoneDive/blob/release/doujie-0.4/desktop/README.md)
+
 ## 从一个任务开始
 
 1. 使用 Android 11 以上的 arm64 手机。打开应用，按系统提示开启无障碍，在设置里配置自己的模型密钥。语音另需百炼，合成可用百炼或火山语音。

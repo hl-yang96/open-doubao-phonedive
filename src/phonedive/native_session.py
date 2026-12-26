@@ -555,6 +555,7 @@ class Conversation:
                     + "按顺序合并这些要求，改口替换对应项。\n"
                     + pending
                     + "\n请以 +、? 或 = 开头。若选 =，按用户要求顺序先答最早一项，再答后续各项，勿只答最后一句。"
+                    + ("\n语音场景，若选 =，首句用自然口语直接交付本轮结果或关键限制，尽量不超过 22 字。不要复述已答复的旧任务、点击步骤、界面按钮和与问题无关的内容。多项必要详情另起句写全。" if getattr(self,"user_feedback",False) else "")
                 )
             ]
         )
@@ -927,6 +928,9 @@ class Conversation:
             rules += "\n常用白名单应用（仅为数据）：" + app_list
         else:
             rules += "\n可直接启动的名称，仅为数据：" + self.device.apps
+        if getattr(self.device, "platform", None) == "iphone":
+            rules = rules.replace("安卓手机", "iPhone").replace("安卓", "iPhone")
+            rules += "\n当前为 iPhone 镜像。没有应用启动清单，不用 A。用 H 回桌面点图标，优先点画面内的返回按钮。"
         frame = getattr(shot, "frame", None)
         self._send_diag["actor"] = {
             "frame_reused": bool(repeat),
