@@ -6,7 +6,7 @@
     "LICENSE": "bb9c0a2421d760887c4b898cd94288ce3de439743c494f13e6181b452ff3c0a9",
     "android/AndroidManifest.xml": "dc83bdba6ca23c0bc4ed3f281af32675c7042d7f027785d30a23142239f5b0c3",
     "android/README.zh-CN.md": "64ee4e1bb067fa6d86873ec7eb36bc546bf1313d644e0ff100c8e95289489851",
-    "android/build.gradle": "32c2dbbbccfb050935e64918d2bce218792e9ed3e660e32150c12e065a63944e",
+    "android/build.gradle": "8318c53e7937d89b485cdf98a3f177be882f4870485e366749a19baade23ab30",
     "android/build.py": "d2559608e6dc2086354d3e1c764b98659a7a7f5f44707b697dd006ef9758b462",
     "android/docs/background.zh-CN.md": "60cf60afaa1b4dbc068d2746177079df7a1daf15f1b7afe7e4d84f83214cd04d",
     "android/docs/shared-engine.zh-CN.md": "87f238d96915722474097f205c11a6bae1b51687d9fd602e0dc5cbfddba5449d",
